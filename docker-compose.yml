@@ -1,0 +1,286 @@
+# Credito-CIAP — stack de desenvolvimento (Docker Compose + Makefile).
+#
+# Regras de isolamento (ver .opencode/rules/01-arquitetura-microservicos.md):
+#   - um volume nomeado por servico; nada compartilhado entre servicos;
+#   - um banco SQLite exclusivo por servico (por CNPJ no worker);
+#   - Redis para fila (Streams), lock por CNPJ e pub/sub do progresso.
+
+name: credito-ciap
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+x-servico-http: &servico-http
+  restart: unless-stopped
+  logging: *logging
+  networks: [ciap]
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health/live')"]
+    interval: 15s
+    timeout: 5s
+    retries: 3
+    start_period: 20s
+
+services:
+  # ------------------------------------------------------------------ infra
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    logging: *logging
+    networks: [ciap]
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    logging: *logging
+    networks: [ciap]
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-ciap}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-ciap-dev-secret}
+    volumes:
+      - minio-data:/data
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  # ------------------------------------------------------------- microsservicos
+  api-gateway:
+    <<: *servico-http
+    build:
+      context: .
+      dockerfile: services/api-gateway/Dockerfile
+    environment:
+      SERVICO: api-gateway
+      AMBIENTE: desenvolvimento
+      PORTA: "8000"
+      JWT_CHAVE: ${JWT_CHAVE:-chave-de-desenvolvimento-trocar-em-producao}
+      JWT_EMISSOR: ${JWT_EMISSOR:-http://localhost:8000/auth-service}
+      JWT_AUDIENCIA: ${JWT_AUDIENCIA:-credito-ciap}
+      AUTH_SERVICE_URL: http://auth-service:8000
+      COMPANIES_SERVICE_URL: http://companies-service:8000
+      INGESTION_SERVICE_URL: http://ingestion-service:8000
+      ANALYTICS_SERVICE_URL: http://analytics-service:8000
+      CREDIT_SERVICE_URL: http://credit-service:8000
+      MATCHING_SERVICE_URL: http://matching-service:8000
+      SPED_SERVICE_URL: http://sped-service:8000
+      XML_SERVICE_URL: http://xml-service:8000
+      NOTIFICATION_SERVICE_URL: http://notification-service:8000
+      CORS_ORIGENS: '["http://localhost:4200"]'
+    ports:
+      - "8080:8000"
+    depends_on:
+      redis:
+        condition: service_healthy
+      companies-service:
+        condition: service_started
+
+  auth-service:
+    <<: *servico-http
+    build:
+      context: .
+      dockerfile: services/auth-service/Dockerfile
+    environment:
+      SERVICO: auth-service
+      DATABASE_URL: sqlite+aiosqlite:///./data/auth.sqlite
+      JWT_CHAVE: ${JWT_CHAVE:-chave-de-desenvolvimento-trocar-em-producao}
+      JWT_EMISSOR: ${JWT_EMISSOR:-http://localhost:8000/auth-service}
+      JWT_AUDIENCIA: ${JWT_AUDIENCIA:-credito-ciap}
+      ADMIN_USUARIO: ${ADMIN_USUARIO:-admin}
+      ADMIN_SENHA: ${ADMIN_SENHA:-troque-esta-senha}
+      ADMIN_NOME: ${ADMIN_NOME:-Administrador}
+    volumes:
+      - auth-data:/app/data
+
+  companies-service:
+    <<: *servico-http
+    build:
+      context: .
+      dockerfile: services/companies-service/Dockerfile
+    environment:
+      SERVICO: companies-service
+      DATABASE_URL: sqlite+aiosqlite:///./data/companies.sqlite
+      CORS_ORIGENS: '["http://localhost:4200"]'
+    volumes:
+      - companies-data:/app/data
+    ports:
+      - "8001:8000"
+
+  ingestion-service:
+    <<: *servico-http
+    build:
+      context: .
+      dockerfile: services/ingestion-service/Dockerfile
+    environment:
+      SERVICO: ingestion-service
+      DATABASE_URL: sqlite+aiosqlite:///./data/ingestion.sqlite
+      REDIS_URL: redis://redis:6379/0
+      MINIO_URL: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-ciap}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-ciap-dev-secret}
+    volumes:
+      - ingestion-data:/app/data
+    depends_on:
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+
+  processing-worker:
+    build:
+      context: .
+      dockerfile: services/processing-worker/Dockerfile
+    restart: unless-stopped
+    logging: *logging
+    networks: [ciap]
+    environment:
+      SERVICO: processing-worker
+      REDIS_URL: redis://redis:6379/0
+      DATA_DIR: /data
+      MINIO_URL: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-ciap}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-ciap-dev-secret}
+      WORKER_CONCORRENCIA: ${WORKER_CONCORRENCIA:-8}
+      LOCK_TTL_SEGUNDOS: "1800"
+    volumes:
+      # Um banco por CNPJ: elimina contencao de escrita por construcao.
+      - worker-data:/data
+    depends_on:
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8010/health/live')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  sped-service:
+    <<: *servico-http
+    build:
+      context: .
+      dockerfile: services/sped-service/Dockerfile
+    environment:
+      SERVICO: sped-service
+      DATABASE_URL: sqlite+aiosqlite:///./data/sped.sqlite
+    volumes:
+      - sped-data:/app/data
+
+  xml-service:
+    <<: *servico-http
+    build:
+      context: .
+      dockerfile: services/xml-service/Dockerfile
+    environment:
+      SERVICO: xml-service
+      DATABASE_URL: sqlite+aiosqlite:///./data/xml.sqlite
+    volumes:
+      - xml-data:/app/data
+
+  matching-service:
+    <<: *servico-http
+    build:
+      context: .
+      dockerfile: services/matching-service/Dockerfile
+    environment:
+      SERVICO: matching-service
+      DATABASE_URL: sqlite+aiosqlite:///./data/matching.sqlite
+      SPED_SERVICE_URL: http://sped-service:8000
+      XML_SERVICE_URL: http://xml-service:8000
+    volumes:
+      - matching-data:/app/data
+
+  credit-service:
+    <<: *servico-http
+    build:
+      context: .
+      dockerfile: services/credit-service/Dockerfile
+    environment:
+      SERVICO: credit-service
+      DATABASE_URL: sqlite+aiosqlite:///./data/credit.sqlite
+      COMPANIES_SERVICE_URL: http://companies-service:8000
+    volumes:
+      - credit-data:/app/data
+
+  analytics-service:
+    <<: *servico-http
+    build:
+      context: .
+      dockerfile: services/analytics-service/Dockerfile
+    environment:
+      SERVICO: analytics-service
+      DATABASE_URL: sqlite+aiosqlite:///./data/analytics.sqlite
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - analytics-data:/app/data
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  notification-service:
+    <<: *servico-http
+    build:
+      context: .
+      dockerfile: services/notification-service/Dockerfile
+    environment:
+      SERVICO: notification-service
+      DATABASE_URL: sqlite+aiosqlite:///./data/notification.sqlite
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - notification-data:/app/data
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  # ------------------------------------------------------------------ frontend
+  frontend:
+    image: node:22-alpine
+    restart: unless-stopped
+    logging: *logging
+    networks: [ciap]
+    working_dir: /app
+    command: ["sh", "-c", "npm ci && npm start -- --host 0.0.0.0 --port 4200"]
+    environment:
+      API_URL: http://localhost:8080
+    volumes:
+      - ./frontend:/app
+      - frontend-modules:/app/node_modules
+    ports:
+      - "4200:4200"
+
+networks:
+  ciap:
+    driver: bridge
+
+volumes:
+  redis-data:
+  minio-data:
+  auth-data:
+  companies-data:
+  ingestion-data:
+  worker-data:
+  sped-data:
+  xml-data:
+  matching-data:
+  credit-data:
+  analytics-data:
+  notification-data:
+  frontend-modules:

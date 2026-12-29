@@ -1,0 +1,44 @@
+"""Configuracao do matching-service, lida do ambiente."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Configuracoes(BaseSettings):
+    """Configuracoes do servico.
+
+    Os segredos chegam **apenas** por variavel de ambiente. Nenhum valor padrao
+    sensivel no codigo.
+    """
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    servico: str = Field(default="matching-service")
+    ambiente: str = Field(default="desenvolvimento")
+    host: str = Field(default="0.0.0.0")  # noqa: S104
+    porta: int = Field(default=8000)
+
+    database_url: str = Field(
+        default="sqlite+aiosqlite:///./data/matching-service.sqlite",
+        description="URL do banco exclusivo deste servico",
+    )
+    database_echo: bool = Field(default=False)
+
+    log_nivel: str = Field(default="INFO")
+    log_formato_json: bool = Field(default=False)
+
+    cors_origens: list[str] = Field(default_factory=lambda: ["http://localhost:4200"])
+
+
+@lru_cache(maxsize=1)
+def obter_configuracoes() -> Configuracoes:
+    """Devolve a configuracao do servico (cacheada por processo)."""
+    return Configuracoes()

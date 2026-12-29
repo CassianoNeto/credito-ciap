@@ -1,0 +1,13 @@
+{
+  "name": "credito-ciap-opencode-plugins",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Plugins do OpenCode do Credito-CIAP: guarda de arquitetura e contexto das regras fiscais",
+  "dependencies": {
+    "@opencode/plugin": "latest"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2"
+  }
+}

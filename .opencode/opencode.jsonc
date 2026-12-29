@@ -1,0 +1,51 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+
+  "instructions": [
+    ".opencode/rules/00-visao-geral.md",
+    ".opencode/rules/01-arquitetura-microservicos.md",
+    ".opencode/rules/02-dominio-ciap-sped.md",
+    ".opencode/rules/03-convencoes-gerais.md",
+    ".opencode/rules/05-arquitetura-limpa.md",
+    ".opencode/rules/06-codigo-limpo.md"
+  ],
+
+  "agents": {
+    "arquiteto": {
+      "description": "Desenha contratos, fronteiras entre microsservicos e modelos de dominio antes de implementar",
+      "mode": "all",
+      "system": "Use a skill 'engenheiro'. Antes de escrever qualquer codigo, entregue: mapa de camadas, contratos em shared/contracts/, esquema de tabela, portas do caso de uso, fronteiras sincrono/assincrono e casos de borda a testar. Nao implemente ate o design estar aprovado pelo usuario.",
+      "steps": 30
+    },
+    "implementador": {
+      "description": "Implementa casos de uso e endpoints a partir de um design aprovado",
+      "mode": "all",
+      "system": "Use a skill 'implementador'. Respeite a regra de dependencia (domain nao importa framework; application nao importa web nem ORM). Entregue o codigo, o teste unitario no mesmo padrao e a docstring. Rode ruff, mypy e pytest ao final.",
+      "steps": 40
+    },
+    "revisor": {
+      "description": "Revisa codigo do backend e do front em busca de violacoes de regra e bugs fiscais",
+      "mode": "subagent",
+      "system": "Use a skill 'corretor'. Revise as alteracoes procurando: violacao da regra de dependencia, importacao cruzada entre servicos, except Exception: pass, datetime.now no dominio, float em valor monetario, parametro tributario sem vigencia, parser que ignora codigo desconhecido, arredondamento do 1/48, e problemas de concorrencia no worker (lock por CNPJ). Relate achados por severidade com arquivo e linha.",
+      "steps": 20
+    },
+    "ui": {
+      "description": "Constrói e revisa a interface Angular do dashboard de crédito",
+      "mode": "all",
+      "system": "Use a skill 'frontend'. Todos os componentes standalone com OnPush, sinais para estado, control flow novo (@if/@for/@switch/@defer), SSE com EventSource fora da zona Angular e fallback para polling, lazy loading por feature e dependencias core <- shared <- features.",
+      "steps": 35
+    }
+  },
+
+  "permissions": [
+    { "action": "edit", "resource": "*.pem", "effect": "deny" },
+    { "action": "edit", "resource": "*.key", "effect": "deny" },
+    { "action": "edit", "resource": "*.sqlite", "effect": "deny" },
+    { "action": "edit", "resource": "*.sqlite3", "effect": "deny" },
+    { "action": "edit", "resource": "*.db", "effect": "deny" },
+    { "action": "edit", "resource": "data/**", "effect": "deny" },
+    { "action": "edit", "resource": "**/data/**", "effect": "deny" },
+    { "action": "read", "resource": "*.pem", "effect": "deny" },
+    { "action": "read", "resource": "*.key", "effect": "deny" }
+  ]
+}

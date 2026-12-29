@@ -1,0 +1,69 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ciap-api-gateway"
+version = "0.1.0"
+description = "Ponto de entrada do Credito-CIAP: JWT, RBAC, escopo por CNPJ e roteamento"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "pydantic>=2.7",
+    "pydantic-settings>=2.3",
+    "httpx>=0.27",
+    "pyjwt>=2.9",
+    "ciap-contracts",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "pytest-cov>=5.0",
+    "mypy>=1.10",
+    "ruff>=0.5",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["domain", "application", "infrastructure", "interfaces", "core"]
+
+[tool.uv.sources]
+ciap-contracts = { path = "../../shared/contracts", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "fixture-scope"
+addopts = "-q --strict-markers"
+markers = [
+    "integration: testes que acessam rede ou dependencias externas",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "UP", "B", "SIM", "RUF", "S", "C4", "ARG", "PTH"]
+ignore = [
+    "N818",       # nomes de excecao seguem o padrao do dominio
+    "RUF012",    # dataclasses imutaveis nao precisam de ClassVar explicito
+    "S101",      # asserts sao aceitaveis em testes
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "ARG001", "ARG002"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+disallow_any_generics = true
+plugins = ["pydantic.mypy"]
+exclude = ["migrations/"]
+
+[[tool.mypy.overrides]]
+module = ["contracts.*"]
+disallow_subclassing_any = false
