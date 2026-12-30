@@ -25,8 +25,13 @@ class RepositorioRegistrosSped(Protocol):
     container (cache LRU de conexoes - ver Fase 3).
     """
 
-    async def flush(self, cnpj: str, lote: LotePersistenciaSped) -> int:
-        """Persiste o lote em uma unica transacao e devolve o numero de registros inseridos."""
+    async def flush(self, cnpj: str, competencia: str, lote: LotePersistenciaSped) -> int:
+        """Persiste o lote em uma unica transacao e devolve o numero de registros inseridos.
+
+        `competencia` (formato `AAAA-MM`) e necessaria porque o arquivo SPED
+        cobre uma competencia, mas os registros nao carregam esse campo: e
+        o cabecalho 0000 que o declara.
+        """
         ...
 
     async def limpar_competencia(self, cnpj: str, competencia: str) -> int:
@@ -59,16 +64,16 @@ class RepositorioRegistrosSped(Protocol):
 class ArmazenamentoSped(Protocol):
     """Resolvedor do caminho do arquivo SQLite por CNPJ.
 
-    Mantem um **cache LRU** de conexoes abertas (limite configuravel) para
+    Mantem um **cache LRU** de engines abertos (limite configuravel) para
     evitar reabrir o SQLite a cada operacao. Quando o limite e atingido,
-    a conexao menos recentemente usada e fechada.
+    o engine menos recentemente usado e fechado.
     """
 
     def caminho_arquivo(self, cnpj: str) -> str:
         """Devolve o caminho do arquivo SQLite `sped-{cnpj}.sqlite`."""
         ...
 
-    def limpar_cache(self) -> None:
+    async def limpar_cache(self) -> None:
         """Fecha todas as conexoes em cache (usado em testes e shutdown)."""
         ...
 

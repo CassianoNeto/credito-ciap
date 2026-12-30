@@ -32,7 +32,7 @@ class RepositorioRegistrosSpedFake(RepositorioRegistrosSped):
         self.saldos_por_cnpj: dict[str, list[CiapSaldoResumo]] = {}
         self.limpar_falhar = False
 
-    async def flush(self, cnpj: str, lote: LotePersistenciaSped) -> int:
+    async def flush(self, cnpj: str, competencia: str, lote: LotePersistenciaSped) -> int:
         """Persiste (no fake) e devolve o total de itens do lote."""
         n = (
             len(lote.registros_0000)
@@ -68,7 +68,7 @@ class RepositorioRegistrosSpedFake(RepositorioRegistrosSped):
         for s in lote.ciap_saldos:
             self.saldos_por_cnpj.setdefault(cnpj, []).append(
                 CiapSaldoResumo(
-                    competencia="",  # preenchido pelo caso de uso; vem vazio do lote
+                    competencia=competencia,
                     vl_bc_tot=str(s.vl_bc_tot),
                     vl_icms=str(s.vl_icms),
                     cod_pis=s.cod_pis,
@@ -98,10 +98,9 @@ class RepositorioRegistrosSpedFake(RepositorioRegistrosSped):
 
     async def listar_saldos_ciap(self, cnpj: str, competencia: str) -> tuple[CiapSaldoResumo, ...]:
         saldos = self.saldos_por_cnpj.get(cnpj, [])
-        # completa a competencia (o fake nao tem contexto dela no lote)
         return tuple(
             CiapSaldoResumo(
-                competencia=competencia,
+                competencia=s.competencia,
                 vl_bc_tot=s.vl_bc_tot,
                 vl_icms=s.vl_icms,
                 cod_pis=s.cod_pis,

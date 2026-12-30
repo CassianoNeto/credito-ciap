@@ -32,6 +32,16 @@ class Configuracoes(BaseSettings):
     )
     database_echo: bool = Field(default=False)
 
+    diretorio_dados_sped: str = Field(
+        default="./data/sped",
+        description="Diretorio onde ficam os arquivos SQLite por CNPJ (sped-{cnpj}.sqlite)",
+    )
+    cache_engines_maximo: int = Field(
+        default=32,
+        ge=1,
+        description="Capacidade do cache LRU de engines SQLite abertos simultaneamente",
+    )
+
     log_nivel: str = Field(default="INFO")
     log_formato_json: bool = Field(default=False)
 

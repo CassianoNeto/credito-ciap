@@ -9,14 +9,13 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
+from decimal import Decimal
 
 from contracts.sped.processar_response import ErroProcessamento
 from contracts.sped.registros import (
     Registro0000,
     Registro0300,
-    Registro0305,
     RegistroC100,
-    RegistroC170,
     RegistroG110,
     RegistroG125,
     RegistroG130,
@@ -51,22 +50,67 @@ class ParsearArquivoSpedResultado:
 
 
 @dataclass(frozen=True, slots=True)
+class ComponenteBemPendente:
+    """Componente (0305) vinculado ao bem pai declarado no 0300 anterior.
+
+    O registro 0305 do layout EFD nao repete o codigo do bem pai: o
+    vinculo e implicito pela ordem do arquivo. O caso de uso resolve o
+    vinculo enquanto percorre o fluxo e entrega o resultado jaificado
+    para a persistencia.
+
+    Pre-condicao: `cod_item` referencia um bem cadastrado (0300) no mesmo
+    arquivo.
+    """
+
+    cod_item: str
+    cod_item_comp: str
+    qt_comp: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class ItemNotaPendente:
+    """Item de nota (C170) vinculado a nota (C100) que o precede.
+
+    Mesmo caso do `ComponenteBemPendente`: o layout EFD nao repete a
+    chave de acesso no 170 - o vinculo e implicito pela ordem.
+
+    Pre-condicao: `chave_nfe` referencia uma nota declarada (C100) no
+    mesmo arquivo, com chave de acesso valida.
+    """
+
+    chave_nfe: str
+    num_item: int
+    cod_prod: str
+    ncm: str
+    cfop: str
+    qtd: Decimal
+    vl_item: Decimal
+    vl_icms: Decimal
+
+
+@dataclass(frozen=True, slots=True)
 class LotePersistenciaSped:
     """Lote de registros para gravacao em uma unica transacao.
 
     Cada lista contem registros de um tipo especifico. O caso de uso
     preenche o lote em memoria (ate o limite configurado) e o adapter
     `RepositorioRegistrosSped` faz o `executemany` em transacao unica.
+
+    `bens_componentes` e `notas_entrada_itens` guardam DTOs enriched
+    (`ComponenteBemPendente` / `ItemNotaPendente`) porque o layout EFD
+    e **posicional**: o 0305 pertence ao 0300 anterior e o C170 pertence
+    ao C100 anterior. O vinculo e resolvido pelo caso de uso, que enxerga
+    o fluxo completo do arquivo.
     """
 
     registros_0000: list[Registro0000] = field(default_factory=list)
     bens_cadastro: list[Registro0300] = field(default_factory=list)
-    bens_componentes: list[Registro0305] = field(default_factory=list)
+    bens_componentes: list[ComponenteBemPendente] = field(default_factory=list)
     ciap_saldos: list[RegistroG110] = field(default_factory=list)
     bens_movimentos: list[RegistroG125] = field(default_factory=list)
     vinculos_bem_nfe: list[RegistroG130] = field(default_factory=list)
     notas_entrada: list[RegistroC100] = field(default_factory=list)
-    notas_entrada_itens: list[RegistroC170] = field(default_factory=list)
+    notas_entrada_itens: list[ItemNotaPendente] = field(default_factory=list)
 
     def limpar(self) -> None:
         """Limpa todos os buffers (apos flush bem-sucedido)."""
@@ -149,6 +193,8 @@ __all__ = [
     "BemMovimentoResumo",
     "BensCnpjResultado",
     "CiapSaldoResumo",
+    "ComponenteBemPendente",
+    "ItemNotaPendente",
     "Iterable",
     "LotePersistenciaSped",
     "ObterBensCnpjComando",
