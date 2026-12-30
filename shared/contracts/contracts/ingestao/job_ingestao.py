@@ -53,7 +53,9 @@ class JobIngestao(BaseModel):
     job_id: str = Field(
         min_length=1,
         max_length=64,
-        description="Identificador do recurso a processar: arquivo_id (INDIVIDUAL) ou lote_id (LOTE).",
+        description=(
+            "Identificador do recurso a processar: arquivo_id (INDIVIDUAL) ou lote_id (LOTE)."
+        ),
     )
     cnpj: str = Field(
         min_length=14,
