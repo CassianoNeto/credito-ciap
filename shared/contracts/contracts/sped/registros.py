@@ -21,15 +21,32 @@ from pydantic import BaseModel, ConfigDict, Field
 class MovimentoCIAP(StrEnum):
     """Codigos de movimentacao do bem no Bloco G (registro G125).
 
-    Conforme Guia Pratico EFD ICMS/IPI:
-    * `SI` - Saldo inicial
-    * `IM` - Imobilizacao (aquisicao de bem)
-    * `IA` - Incremento de valor / ajuste
-    * `CI` - Correcao de informacao
-    * `MC` - Mudanca de categoria / classificacao
-    * `BA` - Baixa
-    * `AT` - Ativacao
-    * `PE` - Transferencia / penhoridade
+    Conforme Guia Pratico EFD ICMS/IPI (leiaute 3.2.4 / NT 2026.001 v 1.0):
+
+    * `SI` - Saldo inicial de bens imobilizados (abertura).
+    * `IM` - Imobilizacao de bem individual (aquisicao de bem).
+      **Efeito no calculo 1/48**: ENTRADA - gera direito a 48 parcelas de
+      credito de ICMS.
+    * `IA` - Imobilizacao em Andamento - Componente (bem em construcao).
+      **Efeito no calculo 1/48**: ENTRADA - gera direito a 48 parcelas
+      quando houver a conclusao (registro `CI`).
+    * `CI` - Conclusao de Imobilizacao em Andamento - Bem Resultante.
+      **Efeito no calculo 1/48**: ENTRADA - marca o inicio da contagem
+      das 48 parcelas do bem resultante.
+    * `MC` - Imobilizacao oriunda do Ativo Circulante (reclassificacao).
+      **Efeito no calculo 1/48**: ENTRADA - trata o bem como imobilizado
+      a partir desta data, gerando 48 parcelas.
+    * `BA` - Baixa do bem - Fim do periodo de apropriacao.
+      **Efeito no calculo 1/48**: SAIDA - estorno proporcional do
+      saldo remanescente conforme indice de participacao.
+    * `AT` - Alienacao ou Transferencia.
+      **Efeito no calculo 1/48**: SAIDA - estorno proporcional do saldo
+      remanescente (mesma regra da BA).
+    * `PE` - Perecimento, Extravio ou Deterioracao.
+      **Efeito no calculo 1/48**: SAIDA - estorno total do saldo
+      remanescente (caso fortuito sem geracao de receita).
+    * `OT` - Outras Saidas do Imobilizado.
+      **Efeito no calculo 1/48**: SAIDA - estorno proporcional.
 
     A regra "rejeitar codigo desconhecido" e do **parser** (dominio do
     sped-service), nao deste contrato: novos codigos podem ser adicionados
@@ -44,6 +61,7 @@ class MovimentoCIAP(StrEnum):
     BA = "BA"
     AT = "AT"
     PE = "PE"
+    OT = "OT"
 
 
 class Registro0000(BaseModel):
@@ -93,16 +111,37 @@ class RegistroG110(BaseModel):
 
 
 class RegistroG125(BaseModel):
-    """Movimentacao do bem no periodo (Bloco G)."""
+    """Movimentacao do bem ou componente do Ativo Imobilizado (Bloco G).
+
+    Layout oficial EFD ICMS/IPI (Guia Pratico 3.2.4 / NT 2026.001 v 1.0):
+    |01|REG|02|COD_IND_BEM|03|DT_MOV|04|TIPO_MOV|
+    |05|VL_IMOB_ICMS_OP|06|VL_IMOB_ICMS_ST|07|VL_IMOB_ICMS_FRT|
+    |08|VL_IMOB_ICMS_DIF|09|NUM_PARC|10|VL_PARC_PASS|
+
+    O sped-service persiste todos os 4 valores de ICMS (operacao propria,
+    ST, frete, diferencial) para que o credit-service realize a apuracao
+    1/48 e o estorno proporcional. O campo `vl_imob_icms_op` (campo 05)
+    e a base para a geracao de credito; os demais (ST, frete, dif. aliquota)
+    sao registrados para conferencia e cruzamento.
+    """
 
     model_config = ConfigDict(frozen=True)
 
-    cod_item: str = Field(min_length=1, max_length=60)
-    movimento: MovimentoCIAP
-    dt_mov: date
-    vl_item: Decimal
-    cod_pis: str | None = None
-    cod_cofins: str | None = None
+    cod_ind_bem: str = Field(
+        min_length=1, max_length=60,
+        description="Codigo individualizado do bem (COD_IND_BEM, controle patrimonial)",
+    )
+    dt_mov: date = Field(description="Data da movimentacao ou do saldo inicial (AAAAMMDD)")
+    tipo_mov: MovimentoCIAP = Field(description="Tipo da movimentacao (SI/IM/IA/CI/MC/BA/AT/PE/OT)")
+    vl_imob_icms_op: Decimal = Field(default=Decimal("0"), description="ICMS da Operacao Propria")
+    vl_imob_icms_st: Decimal = Field(default=Decimal("0"), description="ICMS da ST na entrada")
+    vl_imob_icms_frt: Decimal = Field(default=Decimal("0"), description="ICMS sobre frete")
+    vl_imob_icms_dif: Decimal = Field(default=Decimal("0"), description="ICMS - Diferencial de aliquota")
+    num_parc: int | None = Field(default=None, ge=1, le=999, description="Numero da parcela do ICMS (1..999)")
+    vl_parc_pass: Decimal = Field(
+        default=Decimal("0"),
+        description="Valor da parcela passivel de apropriacao (antes da participacao percentual)",
+    )
 
 
 class RegistroG130(BaseModel):
@@ -129,15 +168,40 @@ class RegistroG140(BaseModel):
 
 
 class RegistroC100(BaseModel):
-    """Nota fiscal de entrada (Bloco C)."""
+    """Nota fiscal (Bloco C).
+
+    Layout oficial EFD ICMS/IPI (Guia Pratico 3.2.4):
+    |01|REG|02|IND_OPER|03|IND_EMIT|04|COD_PART|05|COD_MOD|06|COD_SIT|
+    |07|SER|08|NUM_DOC|09|CHV_NFE|10|DT_DOC|11|DT_E_S|12|VL_DOC|
+    |13|IND_PGTO|14|VL_DESC|15|VL_ABAT_NT|16|VL_MERC|
+
+    O parser usa `vl_doc` (campo 12, valor total do documento fiscal)
+    conforme o Guia Pratico - eh o valor oficial a ser considerado
+    para o credito de ICMS sobre imobilizado.
+    """
 
     model_config = ConfigDict(frozen=True)
 
-    chave_nfe: str = Field(min_length=44, max_length=44)
+    ind_oper: str = Field(min_length=1, max_length=1, description="0=Entrada, 1=Saida")
+    ind_emit: str = Field(min_length=1, max_length=1, description="0=Emissao propria, 1=Terceiros")
+    cod_part: str = Field(min_length=1, max_length=60, description="Codigo do participante (reg 0150)")
     cod_mod: str = Field(min_length=2, max_length=2, description="Modelo do documento fiscal")
     cod_sit: str = Field(min_length=2, max_length=2, description="Codigo da situacao do documento")
-    vl_tot: Decimal = Field(description="Valor total da nota")
-    vl_icms: Decimal = Field(description="Valor do ICMS")
+    ser: str | None = Field(default=None, max_length=3, description="Serie do documento fiscal")
+    num_doc: str = Field(min_length=1, max_length=9, description="Numero do documento fiscal")
+    chave_nfe: str = Field(
+        default="", min_length=0, max_length=44,
+        description="Chave de NF-e (44 digitos; obrigatoria exceto COD_SIT=05)",
+    )
+    dt_doc: date = Field(description="Data de emissao do documento fiscal (AAAAMMDD)")
+    dt_e_s: date | None = Field(
+        default=None, description="Data de entrada ou saida (AAAAMMDD)",
+    )
+    vl_doc: Decimal = Field(description="Valor total do documento fiscal (campo 12 oficial)")
+    ind_pgto: str = Field(min_length=1, max_length=1, description="0=A vista, 1=A prazo, 2=Outros")
+    vl_desc: Decimal = Field(default=Decimal("0"), description="Valor total do desconto")
+    vl_abat_nt: Decimal = Field(default=Decimal("0"), description="Abatimento nao tributado")
+    vl_merc: Decimal = Field(default=Decimal("0"), description="Valor das mercadorias")
 
 
 class RegistroC170(BaseModel):

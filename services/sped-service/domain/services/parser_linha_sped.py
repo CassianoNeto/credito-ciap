@@ -94,6 +94,20 @@ def _data(texto: str, *, campo: str, linha: bytes) -> date:
         ) from exc
 
 
+def _opcional_data(texto: str, *, campo: str, linha: bytes) -> date | None:
+    """Como `_data`, mas devolve `None` se o campo estiver vazio."""
+    if not texto:
+        return None
+    return _data(texto, campo=campo, linha=linha)
+
+
+def _opcional_inteiro(texto: str, *, campo: str, linha: bytes) -> int | None:
+    """Como `_inteiro`, mas devolve `None` se o campo estiver vazio."""
+    if not texto:
+        return None
+    return _inteiro(texto, campo=campo, linha=linha)
+
+
 def _campo(partes: list[str], indice: int) -> str:
     """Devolve o campo na posicao `indice` ou string vazia se faltar."""
     if indice >= len(partes):
@@ -161,14 +175,17 @@ def parsear_linha(linha: bytes) -> object:
             cod_cofins=_campo(partes, 5),
         )
     if tipo == "G125":
-        movimento = MovimentoCIAP(_campo(partes, 3))
+        tipo_mov = MovimentoCIAP(_campo(partes, 4))
         return RegistroG125(
-            cod_item=_campo(partes, 2),
-            movimento=movimento,
-            dt_mov=_data(_campo(partes, 4), campo="DT_MOV", linha=linha),
-            vl_item=_decimal(_campo(partes, 5), campo="VL_ITEM", linha=linha),
-            cod_pis=_campo(partes, 6) or None,
-            cod_cofins=_campo(partes, 7) or None,
+            cod_ind_bem=_campo(partes, 2),
+            dt_mov=_data(_campo(partes, 3), campo="DT_MOV", linha=linha),
+            tipo_mov=tipo_mov,
+            vl_imob_icms_op=_decimal(_campo(partes, 5), campo="VL_IMOB_ICMS_OP", linha=linha),
+            vl_imob_icms_st=_decimal(_campo(partes, 6), campo="VL_IMOB_ICMS_ST", linha=linha),
+            vl_imob_icms_frt=_decimal(_campo(partes, 7), campo="VL_IMOB_ICMS_FRT", linha=linha),
+            vl_imob_icms_dif=_decimal(_campo(partes, 8), campo="VL_IMOB_ICMS_DIF", linha=linha),
+            num_parc=_opcional_inteiro(_campo(partes, 9), campo="NUM_PARC", linha=linha),
+            vl_parc_pass=_decimal(_campo(partes, 10), campo="VL_PARC_PASS", linha=linha),
         )
     if tipo == "G130":
         return RegistroG130(
@@ -183,12 +200,26 @@ def parsear_linha(linha: bytes) -> object:
             vl_item=_decimal(_campo(partes, 5), campo="VL_ITEM", linha=linha),
         )
     if tipo == "C100":
+        # Layout oficial:
+        # 01=REG 02=IND_OPER 03=IND_EMIT 04=COD_PART 05=COD_MOD 06=COD_SIT
+        # 07=SER 08=NUM_DOC 09=CHV_NFE 10=DT_DOC 11=DT_E_S 12=VL_DOC
+        # 13=IND_PGTO 14=VL_DESC 15=VL_ABAT_NT 16=VL_MERC
         return RegistroC100(
-            chave_nfe=_campo(partes, 9),
+            ind_oper=_campo(partes, 2),
+            ind_emit=_campo(partes, 3),
+            cod_part=_campo(partes, 4),
             cod_mod=_campo(partes, 5),
             cod_sit=_campo(partes, 6),
-            vl_tot=_decimal(_campo(partes, 7), campo="VL_TOT", linha=linha),
-            vl_icms=_decimal(_campo(partes, 8), campo="VL_ICMS", linha=linha),
+            ser=_campo(partes, 7) or None,
+            num_doc=_campo(partes, 8),
+            chave_nfe=_campo(partes, 9),
+            dt_doc=_data(_campo(partes, 10), campo="DT_DOC", linha=linha),
+            dt_e_s=_opcional_data(_campo(partes, 11), campo="DT_E_S", linha=linha),
+            vl_doc=_decimal(_campo(partes, 12), campo="VL_DOC", linha=linha),
+            ind_pgto=_campo(partes, 13),
+            vl_desc=_decimal(_campo(partes, 14), campo="VL_DESC", linha=linha),
+            vl_abat_nt=_decimal(_campo(partes, 15), campo="VL_ABAT_NT", linha=linha),
+            vl_merc=_decimal(_campo(partes, 16), campo="VL_MERC", linha=linha),
         )
     if tipo == "C170":
         return RegistroC170(
