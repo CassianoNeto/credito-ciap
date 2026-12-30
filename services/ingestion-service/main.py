@@ -1,7 +1,7 @@
 """Ponto de entrada HTTP do ingestion-service.
 
-Scaffold: a estrutura de camadas esta pronta; os casos de uso de dominio ainda
-nao foram implementados. Ver `docs/architecture/` e as regras do projeto.
+Compoe o container de DI, monta os routers e registra os handlers globais
+de erro. E a **borda** do servico - unico lugar que conhece FastAPI.
 """
 
 from __future__ import annotations
@@ -14,32 +14,43 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from core.config import Configuracoes, obter_configuracoes
+from core.container import construir_container
+from core.errors import registrar_handlers
 from core.logging_config import configurar_logging
+from interfaces.http.routers.arquivos import router as arquivos_router
 
 logger = logging.getLogger(__name__)
 
 DESCRICAO = """
-Upload de SPED/XML, validacao, storage e publicacao na fila.
+Upload de SPED Fiscal e XMLs de entrada.
 
-Estado: scaffold. A API de dominio sera adicionada conforme o contrato em
-`shared/contracts/`.
+Recebe arquivos via multipart/form-data ou diretorio local, valida formato
+e idempotencia, grava no MinIO e publica `JobIngestao` no Redis Stream
+`ciap:jobs` consumido pelo `processing-worker`.
 """
 
 
 def criar_app(configuracoes: Configuracoes | None = None) -> FastAPI:
-    """Monta a aplicacao FastAPI do servico."""
+    """Monta a aplicacao FastAPI do ingestion-service."""
     config = configuracoes or obter_configuracoes()
     configurar_logging(config.log_nivel, config.log_formato_json)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         """Prepara as dependencias no startup e libera no shutdown."""
-        logger.info("servico iniciado", extra={"servico": config.servico, "ambiente": config.ambiente})
-        yield
-        logger.info("servico encerrado", extra={"servico": config.servico})
+        app.state.container = construir_container(config)
+        logger.info(
+            "servico iniciado",
+            extra={"servico": config.servico, "ambiente": config.ambiente},
+        )
+        try:
+            yield
+        finally:
+            await app.state.container.encerrar()
+            logger.info("servico encerrado", extra={"servico": config.servico})
 
     app = FastAPI(
-        title="Credito-CIAP - ingestion-service",
+        title="Credito-CIAP - Ingestion Service",
         description=DESCRICAO,
         version="0.1.0",
         lifespan=lifespan,
@@ -53,13 +64,16 @@ def criar_app(configuracoes: Configuracoes | None = None) -> FastAPI:
         allow_headers=["*"],
     )
 
+    registrar_handlers(app)
+    app.include_router(arquivos_router)
+
     @app.get("/health/live", tags=["saude"])
-    async def health_live() -> dict:
+    async def health_live() -> dict[str, str]:
         """Processo vivo. Nao acessa dependencias externas."""
         return {"status": "ok", "servico": config.servico}
 
     @app.get("/health/ready", tags=["saude"])
-    async def health_ready() -> dict:
+    async def health_ready() -> dict[str, str]:
         """Servico pronto para receber requisicoes."""
         return {"status": "ok", "servico": config.servico}
 

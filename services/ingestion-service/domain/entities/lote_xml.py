@@ -8,7 +8,7 @@ ordenada dos sha256 dos arquivos.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 from contracts.ingestao.arquivo import StatusArquivo, TipoArquivo
@@ -60,6 +60,14 @@ class LoteXml:
     def quantidade(self) -> int:
         """Quantidade de arquivos no lote."""
         return len(self.arquivos)
+
+    def com_arquivos(self, arquivos: tuple[Arquivo, ...]) -> LoteXml:
+        """Devolve nova instancia com os arquivos substituidos.
+
+        Usado pelo caso de uso de consulta para reidratar o lote a partir
+        do banco (onde a entidade foi persistida apenas com os `arquivo_id`s).
+        """
+        return replace(self, arquivos=arquivos)
 
     @property
     def status_agregado(self) -> StatusArquivo:
