@@ -3,17 +3,22 @@
 Cada job e uma entrada do stream. O worker confirma (`XACK`) somente depois
 de concluir o processamento: um worker que cai deixa o job pendente, e outro
 consumer do mesmo grupo assume.
+
+O ingestion-service publica cada `JobIngestao` (v2) serializado como JSON
+dentro do campo `payload` da entrada do stream. Este adapter deserializa
+e converte para o DTO interno `JobProcessamento`.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 from typing import cast
 
 from redis.asyncio import Redis
 from redis.exceptions import ResponseError
 
-from application.dto.processamento_dto import JobProcessamento
+from application.dto.processamento_dto import JobProcessamento, ModoJob
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +65,17 @@ class RedisFilaTrabalho:
                 streams={self._stream: ">"},
             ),
         )
-        return [self._converter(entrada) for stream in entradas for entrada in stream[1]]
+        jobs: list[JobProcessamento] = []
+        for stream in entradas:
+            for entrada in stream[1]:
+                try:
+                    jobs.append(self._converter(entrada))
+                except Exception:
+                    logger.exception(
+                        "falha ao converter entrada do stream; pulando",
+                        extra={"id_mensagem": entrada[0]},
+                    )
+        return jobs
 
     async def confirmar(self, job: JobProcessamento) -> None:
         """Confirma (ack) o job processado."""
@@ -69,14 +84,21 @@ class RedisFilaTrabalho:
         await self._redis.xack(self._stream, self._grupo, job.id_mensagem)
 
     def _converter(self, entrada: tuple[str, dict[str, str]]) -> JobProcessamento:
-        """Converte uma entrada do stream em job de processamento."""
+        """Converte uma entrada do stream (campo `payload` em JSON) em `JobProcessamento`."""
         id_mensagem, campos = entrada
-        tipos = campos.get("tipos_arquivo", "")
+        payload_bruto = campos.get("payload")
+        if payload_bruto is None:
+            raise ValueError(f"entrada {id_mensagem} sem campo 'payload'")
+
+        payload = json.loads(payload_bruto)
         return JobProcessamento(
-            cnpj=campos["cnpj"],
-            competencia=campos.get("competencia", ""),
-            idempotency_key=campos.get("idempotency_key", ""),
-            trace_id=campos.get("trace_id", id_mensagem),
-            tipos_arquivo=tuple(item for item in tipos.split(",") if item),
+            job_id=payload["job_id"],
+            cnpj=payload["cnpj"],
+            competencia=payload["competencia"],
+            tipo=payload["tipo"],
+            modo=ModoJob(payload["modo"]),
+            idempotency_key=payload["idempotency_key"],
+            trace_id=payload.get("trace_id", id_mensagem),
+            storage_keys=tuple(payload.get("storage_keys", ())),
             id_mensagem=id_mensagem,
         )

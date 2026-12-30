@@ -134,6 +134,7 @@ services:
       MINIO_URL: http://minio:9000
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-ciap}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-ciap-dev-secret}
+      COMPANIES_SERVICE_URL: http://companies-service:8000
     volumes:
       - ingestion-data:/app/data
     depends_on:
@@ -141,6 +142,38 @@ services:
         condition: service_healthy
       minio:
         condition: service_healthy
+      companies-service:
+        condition: service_started
+
+  ingestion-cli:
+    profiles: ["lote"]
+    build:
+      context: .
+      dockerfile: services/ingestion-service/Dockerfile
+    restart: unless-stopped
+    logging: *logging
+    networks: [ciap]
+    environment:
+      SERVICO: ingestion-cli
+      DATABASE_URL: sqlite+aiosqlite:///./data/ingestion.sqlite
+      REDIS_URL: redis://redis:6379/0
+      MINIO_URL: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-ciap}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-ciap-dev-secret}
+      COMPANIES_SERVICE_URL: http://companies-service:8000
+    volumes:
+      - ingestion-data:/app/data
+      - inbox-data:/data/inbox
+      - inbox-processados:/data/processado
+      - inbox-rejeitados:/data/rejeitado
+    command: ["python", "-m", "interfaces.cli.ingerir_diretorio", "--inbox", "/data/inbox", "--processados", "/data/processado", "--rejeitados", "/data/rejeitado", "--intervalo-segundos", "30"]
+    depends_on:
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      companies-service:
+        condition: service_started
 
   processing-worker:
     build:

@@ -92,7 +92,7 @@ class ProcessarEmpresaUseCase:
         """Percorre as etapas do ciclo, publicando o progresso."""
         divergencias = status.divergencias or 0
 
-        for etapa in etapas_do_ciclo(job.tipos_arquivo):
+        for etapa in etapas_do_ciclo((job.tipo,)):
             status = status.avancar(
                 etapa,
                 atualizado_em=self._relogio.agora(),

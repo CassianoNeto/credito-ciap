@@ -6,6 +6,13 @@ Estados explicitos no dominio (ver `.opencode/rules/01-arquitetura-microservicos
             -> CALCULANDO_CIAP -> CONCLUIDA
             (qualquer) -> COM_ALERTA | ERRO
 
+Desde a Spec 01 (ingestion com granularidade individual), o worker pode
+receber jobs **SPED-only** ou **XML-only**. As transicoes abaixo foram
+ampliadas para permitir pular etapas de um tipo quando nao ha arquivos
+daquele tipo:
+* `PARSEANDO_SPED -> CALCULANDO_CIAP` (sem XML)
+* `NA_FILA -> LENDO_XML` (XML-only)
+
 Uma transicao invalida **nunca** vira update direto no banco: levanta
 `TransicaoDeStatusInvalida`.
 """
@@ -20,7 +27,12 @@ _FIM: frozenset[EtapaProcessamento] = frozenset()
 
 TRANSICOES: dict[EtapaProcessamento, frozenset[EtapaProcessamento]] = {
     EtapaProcessamento.NA_FILA: frozenset(
-        {EtapaProcessamento.LENDO_SPED, EtapaProcessamento.COM_ALERTA, EtapaProcessamento.ERRO}
+        {
+            EtapaProcessamento.LENDO_SPED,
+            EtapaProcessamento.LENDO_XML,
+            EtapaProcessamento.COM_ALERTA,
+            EtapaProcessamento.ERRO,
+        }
     ),
     EtapaProcessamento.LENDO_SPED: frozenset(
         {EtapaProcessamento.PARSEANDO_SPED, EtapaProcessamento.COM_ALERTA, EtapaProcessamento.ERRO}
@@ -29,6 +41,7 @@ TRANSICOES: dict[EtapaProcessamento, frozenset[EtapaProcessamento]] = {
         {
             EtapaProcessamento.LENDO_XML,
             EtapaProcessamento.CRUZANDO_XML,
+            EtapaProcessamento.CALCULANDO_CIAP,
             EtapaProcessamento.COM_ALERTA,
             EtapaProcessamento.ERRO,
         }
@@ -65,15 +78,20 @@ def exigir_transicao(de_atual: EtapaProcessamento, para: EtapaProcessamento) -> 
 
 
 TIPO_XML = "XML_ENTRADA"
+TIPO_SPED = "SPED_FISCAL"
 
 
 def etapas_do_ciclo(tipos_arquivo: tuple[str, ...]) -> tuple[EtapaProcessamento, ...]:
     """Sequencia de etapas do ciclo, conforme os arquivos ingeridos.
 
-    Sem XML de entrada nao ha o que cruzar: as etapas de leitura e cruzamento
-    de XML sao dispensadas.
+    * Sem XML de entrada, as etapas de leitura e cruzamento de XML sao
+      dispensadas (ciclo SPED-only: LENDO_SPED -> PARSEANDO_SPED -> CALCULANDO_CIAP).
+    * Sem SPED Fiscal, o ciclo comeca em LENDO_XML (ciclo XML-only).
+    * Com ambos, ciclo completo.
     """
-    etapas = [EtapaProcessamento.LENDO_SPED, EtapaProcessamento.PARSEANDO_SPED]
+    etapas: list[EtapaProcessamento] = []
+    if TIPO_SPED in tipos_arquivo:
+        etapas.extend([EtapaProcessamento.LENDO_SPED, EtapaProcessamento.PARSEANDO_SPED])
     if TIPO_XML in tipos_arquivo:
         etapas.extend([EtapaProcessamento.LENDO_XML, EtapaProcessamento.CRUZANDO_XML])
     etapas.append(EtapaProcessamento.CALCULANDO_CIAP)

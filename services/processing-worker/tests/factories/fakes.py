@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 from contracts.eventos.processamento import EtapaProcessamento
 
-from application.dto.processamento_dto import JobProcessamento, ResultadoEtapa
+from application.dto.processamento_dto import JobProcessamento, ModoJob, ResultadoEtapa
 from domain.entities.status_empresa import StatusEmpresa
 
 CNPJ_EXEMPLO = "12345678000195"
@@ -92,13 +92,26 @@ class ExecutorFalso:
 
 
 def job_de_exemplo(
-    *, tipos_arquivo: tuple[str, ...] = ("SPED_FISCAL", "XML_ENTRADA")
+    *,
+    tipo: str = "XML_ENTRADA",
+    modo: ModoJob = ModoJob.LOTE,
+    storage_keys: tuple[str, ...] = (
+        "ciap-12345678000195/2026-12/XML_ENTRADA/abc.xml",
+        "ciap-12345678000195/2026-12/XML_ENTRADA/def.xml",
+    ),
 ) -> JobProcessamento:
-    """Monta um job de processamento."""
+    """Monta um job de processamento.
+
+    Por padrao: XML em LOTE (ciclo LENDO_XML -> CRUZANDO_XML -> CALCULANDO_CIAP),
+    que cobre os testes de divergencias em CRUZANDO_XML.
+    """
     return JobProcessamento(
+        job_id="job-1",
         cnpj=CNPJ_EXEMPLO,
         competencia="2026-12",
-        idempotency_key="12345678000195|2026-12|SPED_FISCAL|abc123",
+        tipo=tipo,
+        modo=modo,
+        idempotency_key="12345678000195|2026-12|XML_ENTRADA|abc123",
         trace_id="trace-1",
-        tipos_arquivo=tipos_arquivo,
+        storage_keys=storage_keys,
     )

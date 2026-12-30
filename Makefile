@@ -5,7 +5,7 @@ SHELL := powershell -NoProfile -ExecutionPolicy Bypass -Command
 .DEFAULT_GOAL := help
 
 # Servicos com codigo proprio (os demais ainda sao scaffold).
-SERVICOS := api-gateway auth-service companies-service processing-worker
+SERVICOS := api-gateway auth-service companies-service processing-worker ingestion-service
 
 .PHONY: help up down build logs logs-servico test test-local lint format typecheck check \
         migrate seed fixture-dataset clean hooks-install frontend-install frontend-build \
@@ -40,6 +40,7 @@ test: ## Roda os testes de todos os servicos (docker)
 	docker compose run --rm auth-service pytest -q
 	docker compose run --rm companies-service pytest -q
 	docker compose run --rm processing-worker pytest -q
+	docker compose run --rm ingestion-service pytest -q
 
 test-local: ## Roda os testes com o Python local (sem Docker)
 	@foreach ($$servico in @($(SERVICOS))) {

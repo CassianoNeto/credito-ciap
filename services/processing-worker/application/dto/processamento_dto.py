@@ -7,17 +7,33 @@ progresso publicado. Nao carregam objetos de Redis, HTTP ou banco.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from enum import StrEnum
+
+
+class ModoJob(StrEnum):
+    """Granularidade do job publicado pela ingestao."""
+
+    INDIVIDUAL = "INDIVIDUAL"
+    LOTE = "LOTE"
 
 
 @dataclass(frozen=True, slots=True)
 class JobProcessamento:
-    """Job da fila: uma empresa/competencia a processar."""
+    """Job da fila: uma empresa/competencia a processar.
 
+    Derivado do `JobIngestao` publicado pelo ingestion-service no Redis
+    Stream `ciap:jobs`. Suporta granularidade individual (1 arquivo) ou
+    lote (N arquivos do mesmo cnpj+competencia).
+    """
+
+    job_id: str
     cnpj: str
     competencia: str
+    tipo: str  # TipoArquivo.value: SPED_FISCAL | XML_ENTRADA
+    modo: ModoJob
     idempotency_key: str
     trace_id: str
-    tipos_arquivo: tuple[str, ...] = field(default_factory=tuple)
+    storage_keys: tuple[str, ...] = field(default_factory=tuple)
     id_mensagem: str | None = None
 
 
