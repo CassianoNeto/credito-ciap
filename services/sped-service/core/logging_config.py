@@ -11,10 +11,29 @@ _CONFIGURADO = False
 
 _CAMPOS_PADRAO = frozenset(
     {
-        "args", "asctime", "created", "exc_info", "exc_text", "filename", "funcName",
-        "levelname", "levelno", "lineno", "message", "module", "msecs", "msg", "name",
-        "pathname", "process", "processName", "relativeCreated", "stack_info", "taskName",
-        "thread", "threadName",
+        "args",
+        "asctime",
+        "created",
+        "exc_info",
+        "exc_text",
+        "filename",
+        "funcName",
+        "levelname",
+        "levelno",
+        "lineno",
+        "message",
+        "module",
+        "msecs",
+        "msg",
+        "name",
+        "pathname",
+        "process",
+        "processName",
+        "relativeCreated",
+        "stack_info",
+        "taskName",
+        "thread",
+        "threadName",
     }
 )
 
@@ -47,7 +66,9 @@ def configurar_logging(nivel: str = "INFO", formato_json: bool = False) -> None:
     if formato_json:
         handler.setFormatter(FormatadorJson())
     else:
-        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)-8s %(name)s - %(message)s"))
+        handler.setFormatter(
+            logging.Formatter("%(asctime)s %(levelname)-8s %(name)s - %(message)s")
+        )
 
     root = logging.getLogger()
     root.handlers = [handler]

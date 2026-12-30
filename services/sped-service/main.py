@@ -32,9 +32,12 @@ def criar_app(configuracoes: Configuracoes | None = None) -> FastAPI:
     configurar_logging(config.log_nivel, config.log_formato_json)
 
     @asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         """Prepara as dependencias no startup e libera no shutdown."""
-        logger.info("servico iniciado", extra={"servico": config.servico, "ambiente": config.ambiente})
+        logger.info(
+            "servico iniciado",
+            extra={"servico": config.servico, "ambiente": config.ambiente},
+        )
         yield
         logger.info("servico encerrado", extra={"servico": config.servico})
 
@@ -54,12 +57,12 @@ def criar_app(configuracoes: Configuracoes | None = None) -> FastAPI:
     )
 
     @app.get("/health/live", tags=["saude"])
-    async def health_live() -> dict:
+    async def health_live() -> dict[str, str]:
         """Processo vivo. Nao acessa dependencias externas."""
         return {"status": "ok", "servico": config.servico}
 
     @app.get("/health/ready", tags=["saude"])
-    async def health_ready() -> dict:
+    async def health_ready() -> dict[str, str]:
         """Servico pronto para receber requisicoes."""
         return {"status": "ok", "servico": config.servico}
 
