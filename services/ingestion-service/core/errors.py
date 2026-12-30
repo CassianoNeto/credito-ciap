@@ -31,16 +31,16 @@ logger = logging.getLogger(__name__)
 
 
 _STATUS_POR_CODIGO: dict[str, int] = {
-    CnpjInvalidoDominio.codigo: status.HTTP_422_UNPROCESSABLE_ENTITY,
-    ArquivoMuitoGrande.codigo: status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-    CnpjForaDoEscopo.codigo: status.HTTP_403_FORBIDDEN,
-    DestinoIndisponivel.codigo: status.HTTP_502_BAD_GATEWAY,
-    RateLimitExcedido.codigo: status.HTTP_429_TOO_MANY_REQUESTS,
-    FormatoArquivoInvalido.codigo: status.HTTP_422_UNPROCESSABLE_ENTITY,
-    EmpresaNaoCadastrada.codigo: status.HTTP_422_UNPROCESSABLE_ENTITY,
-    TransicaoDeStatusInvalida.codigo: status.HTTP_409_CONFLICT,
-    ArquivoNaoEncontrado.codigo: status.HTTP_404_NOT_FOUND,
-    LoteNaoEncontrado.codigo: status.HTTP_404_NOT_FOUND,
+    CnpjInvalidoDominio.codigo: 422,
+    ArquivoMuitoGrande.codigo: 413,
+    CnpjForaDoEscopo.codigo: 403,
+    DestinoIndisponivel.codigo: 502,
+    RateLimitExcedido.codigo: 429,
+    FormatoArquivoInvalido.codigo: 422,
+    EmpresaNaoCadastrada.codigo: 422,
+    TransicaoDeStatusInvalida.codigo: 409,
+    ArquivoNaoEncontrado.codigo: 404,
+    LoteNaoEncontrado.codigo: 404,
 }
 
 
