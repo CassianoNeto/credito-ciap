@@ -2,3 +2,5 @@
 
 1. Antes de ler ou criar um repositório, rode `glob` em `services/*/infrastructure/persistence/repositories/*.py` e adote o prefixo `sqlalchemy_` no nome.
 2. Não reaproveite um `oldString` de `edit` após um `write`/`edit` no mesmo arquivo: releia o trecho antes de editar.
+3. CNPJ de teste vem de factory com DV calculado (`tests/factories/cnpj_factory.py`), nunca de literal — endpoint que valida CNPJ expõe o número mágico antigo.
+4. Adapter que cria o cliente externo no `__init__` exige mock injetado no atributo depois da construção: `asyncio.to_thread` não evita I/O de rede.
