@@ -26,11 +26,27 @@ class Configuracoes(BaseSettings):
     host: str = Field(default="0.0.0.0")  # noqa: S104
     porta: int = Field(default=8000)
 
-    database_url: str = Field(
-        default="sqlite+aiosqlite:///./data/credit-service.sqlite",
-        description="URL do banco exclusivo deste servico",
+    diretorio_dados_credito: str = Field(
+        default="./data/credito",
+        description="Diretorio dos arquivos SQLite, um por CNPJ",
     )
-    database_echo: bool = Field(default=False)
+    cache_engines_maximo: int = Field(
+        default=32,
+        description="Capacidade do cache LRU de engines SQLite abertos simultaneamente",
+    )
+    caminho_catalogo_parametros: str = Field(
+        default="./data/credito/parametros-tributarios.sqlite",
+        description="Banco do catalogo de parametros tributarios (por UF/regime)",
+    )
+
+    url_sped_service: str = Field(
+        default="http://sped-service:8000",
+        description="Endpoint base do sped-service (fonte do Bloco G)",
+    )
+    timeout_http_sped: float = Field(
+        default=30.0,
+        description="Timeout das chamadas ao sped-service, em segundos",
+    )
 
     log_nivel: str = Field(default="INFO")
     log_formato_json: bool = Field(default=False)
