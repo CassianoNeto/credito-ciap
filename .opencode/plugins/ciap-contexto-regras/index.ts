@@ -93,33 +93,54 @@ export default Plugin.define({
     await ctx.session.hook("context", async (event) => {
       const system = event.system
 
-      // Detecta o tipo de arquivo a partir do prompt do usuario.
-      const prompt = (event.messages ?? [])
-        .map((m) => (m.role === "user" ? JSON.stringify(m) : ""))
-        .join(" ")
-        .toLowerCase()
+      /**
+       * Monta os blocos de regras para o prompt.
+       *
+       * Fica em funcao separada (e nao inline no hook) porque o watcher de
+       * arquivo recarrega este modulo: durante o hot-reload, o hook pode rodar
+       * antes das constantes de nivel de modulo estarem inicializadas. A
+       * excecao propagava e derrubava a sessao inteira ("Failed to drain
+       * Session"). Aqui o erro vira log e o prompt segue sem as regras
+       * opcionais - perder um bloco de regra e melhor do que perder a sessao.
+       */
+      const montarBlocos = (): string[] => {
+        // Detecta o tipo de arquivo a partir do prompt do usuario.
+        const prompt = (event.messages ?? [])
+          .map((m) => (m.role === "user" ? JSON.stringify(m) : ""))
+          .join(" ")
+          .toLowerCase()
 
-      const blocks: string[] = []
+        const blocos: string[] = []
 
-      if (/sped|ciap|xml|cfop|ncm|chave_nfe|imobiliz|cred[it]o|fiscal/.test(prompt)) {
-        blocks.push(REGRAS_DOMINIO_FISCAL)
-      }
-      if (/servic|microsservic|contract|contrato|api|schema|endpoint|migrat/.test(prompt)) {
-        blocks.push(REGRAS_ARQUITETURA)
-      }
-      if (/refator|funcao|classe|test|clean|implement|codigo/.test(prompt)) {
-        blocks.push(REGRAS_LIMPEZA)
-      }
-      if (/angular|front|componente|dashboard|template|ui|sse/.test(prompt)) {
-        blocks.push(REGRAS_FRONTEND)
+        if (/sped|ciap|xml|cfop|ncm|chave_nfe|imobiliz|cred[it]o|fiscal/.test(prompt)) {
+          blocos.push(REGRAS_DOMINIO_FISCAL)
+        }
+        if (/servic|microsservic|contract|contrato|api|schema|endpoint|migrat/.test(prompt)) {
+          blocos.push(REGRAS_ARQUITETURA)
+        }
+        if (/refator|funcao|classe|test|clean|implement|codigo/.test(prompt)) {
+          blocos.push(REGRAS_LIMPEZA)
+        }
+        if (/angular|front|componente|dashboard|template|ui|sse/.test(prompt)) {
+          blocos.push(REGRAS_FRONTEND)
+        }
+
+        if (blocos.length === 0) {
+          // Sem sinal especifico, injeta o nucleo: arquitetura + limpeza.
+          blocos.push(REGRAS_ARQUITETURA, REGRAS_LIMPEZA)
+        }
+        return blocos
       }
 
-      if (blocks.length === 0) {
-        // Sem sinal especifico, injeta o nucleo: arquitetura + limpeza.
-        blocks.push(REGRAS_ARQUITETURA, REGRAS_LIMPEZA)
+      try {
+        const blocos = montarBlocos()
+        if (blocos.length > 0) {
+          system.push({ type: "text", text: blocos.join("\n\n---\n\n") })
+        }
+      } catch (erro) {
+        // Nunca derruba a sessao por causa das regras opcionais.
+        console.error("[ciap-contexto-regras] falha ao montar as regras:", erro)
       }
-
-      system.push({ type: "text", text: blocks.join("\n\n---\n\n") })
     })
   },
 })

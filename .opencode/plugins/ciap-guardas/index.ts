@@ -56,6 +56,34 @@ function erro(res: ReturnType<typeof spawnSync>, padrao: string) {
   return (typeof bruto === "string" ? bruto : bruto.toString("utf-8")).trim()
 }
 
+/**
+ * Diretorio da sessao, lido do Session.Info.
+ *
+ * O SDK devolve o diretorio em `location.directory`; aceitamos tambem
+ * `directory` e o envelope `{ data: ... }` para nao depender de uma unica
+ * forma de retorno.
+ */
+function diretorioDaSessao(info: unknown): string | undefined {
+  const i = (info as { data?: unknown })?.data ?? info
+  const d =
+    (i as { location?: { directory?: string } })?.location?.directory ??
+    (i as { directory?: string })?.directory
+  return typeof d === "string" ? d : undefined
+}
+
+/** Normaliza um caminho para comparacao (resolve + barras + caixa no Windows). */
+function normalizar(dir: string): string {
+  const p = path.resolve(dir).replace(/[\\/]+$/, "")
+  return process.platform === "win32" ? p.toLowerCase() : p
+}
+
+/** Verdadeiro quando `dir` e o diretorio do projeto ou uma subpasta dele. */
+function dentroDoProjeto(dir: string, base: string): boolean {
+  const d = normalizar(dir)
+  const b = normalizar(base)
+  return d === b || d.startsWith(b + path.sep)
+}
+
 /** Estado de codificacao do arquivo antes da edicao, para o encoding.py. */
 function estadoDeCodificacao(arquivo: string) {
   if (!arquivo || !existsSync(arquivo)) return undefined
@@ -78,6 +106,25 @@ export default Plugin.define({
   async setup(ctx) {
     const cwd = ctx.location?.directory || process.cwd()
     const antesDeEdicao = new Map<string, unknown>()
+
+    /**
+     * O evento de fim de turno (`session.idle` / `session.execution.succeeded`)
+     * e global do servidor compartilhado: ele chega para sessoes de TODOS os
+     * projetos que o servidor atende. Sem este filtro, o plugin cobrava os
+     * testes de outro projeto dentro da sessao alheia.
+     */
+    async function ehDesteProjeto(event: unknown, sid: string): Promise<boolean> {
+      const dir = (event as { location?: { directory?: string } })?.location?.directory
+      if (dir) return dentroDoProjeto(dir, cwd)
+      // Evento sem location: confirma pela sessao.
+      try {
+        const info = await ctx.session.get({ sessionID: sid })
+        const d = diretorioDaSessao(info)
+        return d ? dentroDoProjeto(d, cwd) : false
+      } catch {
+        return false
+      }
+    }
 
     // 0) Autorizacao de publicacao: so o PROMPT DO USUARIO libera um push.
     await ctx.session.hook("prompt", (event) => {
@@ -102,6 +149,7 @@ export default Plugin.define({
         { tool_input: { ...input, file_path: arquivo }, tool_name: event.tool },
         cwd,
       )
+      // status 2 = bloqueio proposital do guardiao: esse erro DEVE propagar.
       if (res.status === 2) {
         throw new Error(erro(res, "Guardiao bloqueou a operacao."))
       }
@@ -122,6 +170,7 @@ export default Plugin.define({
         { tool_input: { ...input, file_path: arquivo, encoding_antes: estado } },
         cwd,
       )
+      // status 2 = bloqueio proposital: esse erro DEVE propagar.
       if (res.status === 2) {
         throw new Error(erro(res, "Encoding bloqueou a edicao."))
       }
@@ -138,6 +187,7 @@ export default Plugin.define({
         })) {
           const sid = event.data?.sessionID
           if (!sid || sid === ultimoTurno) continue
+          if (!(await ehDesteProjeto(event, sid))) continue
           ultimoTurno = sid
 
           const res = rodarHook("testar.py", { stop_hook_active: false }, cwd)

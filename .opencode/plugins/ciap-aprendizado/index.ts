@@ -42,7 +42,9 @@ function rodarHook(script: string, payload: unknown, cwd: string) {
 }
 
 function texto(res: ReturnType<typeof spawnSync>): string {
-  const bruto = res.stdout ?? res.stderr ?? ""
+  // O hook escreve a cobranca em stderr. Ler stdout primeiro devolvia "" e o
+  // plugin caia sempre no texto padrao, perdendo a contagem real.
+  const bruto = res.stderr || res.stdout || ""
   return (typeof bruto === "string" ? bruto : bruto.toString("utf-8")).trim()
 }
 
@@ -50,16 +52,70 @@ function mensagem(res: ReturnType<typeof spawnSync>, padrao: string) {
   return texto(res) || padrao
 }
 
+/**
+ * Diretorio da sessao, lido do Session.Info.
+ *
+ * O SDK devolve o diretorio em `location.directory`; aceitamos tambem
+ * `directory` e o envelope `{ data: ... }` para nao depender de uma unica
+ * forma de retorno.
+ */
+function diretorioDaSessao(info: unknown): string | undefined {
+  const i = (info as { data?: unknown })?.data ?? info
+  const d =
+    (i as { location?: { directory?: string } })?.location?.directory ??
+    (i as { directory?: string })?.directory
+  return typeof d === "string" ? d : undefined
+}
+
+/** Normaliza um caminho para comparacao (resolve + barras + caixa no Windows). */
+function normalizar(dir: string): string {
+  const p = path.resolve(dir).replace(/[\\/]+$/, "")
+  return process.platform === "win32" ? p.toLowerCase() : p
+}
+
+/** Verdadeiro quando `dir` e o diretorio do projeto ou uma subpasta dele. */
+function dentroDoProjeto(dir: string, base: string): boolean {
+  const d = normalizar(dir)
+  const b = normalizar(base)
+  return d === b || d.startsWith(b + path.sep)
+}
+
 export default Plugin.define({
   id: "ciap-aprendizado",
   async setup(ctx) {
     const cwd = ctx.location?.directory || process.cwd()
 
+    /**
+     * O evento de fim de turno (`session.idle` / `session.execution.succeeded`)
+     * e global do servidor compartilhado: ele chega para sessoes de TODOS os
+     * projetos que o servidor atende. Sem este filtro, o plugin acordava
+     * sessoes de outros projetos com a mensagem de cobranca (foi o que
+     * poluiu as conversas do EliteIA).
+     */
+    async function ehDesteProjeto(event: unknown, sid: string): Promise<boolean> {
+      const dir = (event as { location?: { directory?: string } })?.location?.directory
+      if (dir) return dentroDoProjeto(dir, cwd)
+      // Evento sem location: confirma pela sessao.
+      try {
+        const info = await ctx.session.get({ sessionID: sid })
+        const d = diretorioDaSessao(info)
+        return d ? dentroDoProjeto(d, cwd) : false
+      } catch {
+        return false
+      }
+    }
+
     // 1) Lembrete: as licoes entram no contexto de toda chamada de modelo.
     await ctx.session.hook("context", (event) => {
-      const res = rodarHook("lembrar.py", {}, cwd)
-      if (res.status === 0 && texto(res)) {
-        event.system.push({ type: "text", text: texto(res) })
+      try {
+        const res = rodarHook("lembrar.py", {}, cwd)
+        if (res.status === 0 && texto(res)) {
+          event.system.push({ type: "text", text: texto(res) })
+        }
+      } catch (erro) {
+        // Uma excecao aqui derrubaria a sessao inteira ("Failed to drain
+        // Session"). Perder a licao e melhor do que perder o trabalho.
+        console.error("[ciap-aprendizado] falha ao injetar as licoes:", erro)
       }
     })
 
@@ -67,22 +123,30 @@ export default Plugin.define({
     await ctx.session.hook("prompt", (event) => {
       const texto = event.prompt.text
       if (!texto) return
-      rodarHook("diario.py", { hook_event_name: "UserPromptSubmit", prompt: texto }, cwd)
+      try {
+        rodarHook("diario.py", { hook_event_name: "UserPromptSubmit", prompt: texto }, cwd)
+      } catch (erro) {
+        console.error("[ciap-aprendizado] falha ao registrar no diario:", erro)
+      }
     })
 
     // 3) Falha de tool: so entra no diario; quem decide se vira licao e o aprendiz.
     await ctx.tool.hook("execute.after", (event) => {
       if (event.status !== "error") return
-      rodarHook(
-        "diario.py",
-        {
-          hook_event_name: "PostToolUseFailure",
-          tool_name: event.tool,
-          tool_input: event.input ?? {},
-          error: String(event.error?.message ?? event.error),
-        },
-        cwd,
-      )
+      try {
+        rodarHook(
+          "diario.py",
+          {
+            hook_event_name: "PostToolUseFailure",
+            tool_name: event.tool,
+            tool_input: event.input ?? {},
+            error: String(event.error?.message ?? event.error),
+          },
+          cwd,
+        )
+      } catch (erro) {
+        console.error("[ciap-aprendizado] falha ao registrar a falha da tool:", erro)
+      }
     })
 
     // 4) Fim de turno: cobra o processamento do diario e publica as licoes.
@@ -100,6 +164,7 @@ export default Plugin.define({
         })) {
           const sid = event.data?.sessionID
           if (!sid) continue
+          if (!(await ehDesteProjeto(event, sid))) continue
           if (sid === ultimoTurno) continue
           ultimoTurno = sid
 
