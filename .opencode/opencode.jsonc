@@ -7,8 +7,14 @@
     ".opencode/rules/02-dominio-ciap-sped.md",
     ".opencode/rules/03-convencoes-gerais.md",
     ".opencode/rules/05-arquitetura-limpa.md",
-    ".opencode/rules/06-codigo-limpo.md"
+    ".opencode/rules/06-codigo-limpo.md",
+    ".opencode/rules/telas.md",
+    ".opencode/rules/encoding.md"
   ],
+
+  "experimental": {
+    "home_memory": false
+  },
 
   "agents": {
     "arquiteto": {

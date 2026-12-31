@@ -7,8 +7,8 @@
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "types": [],
+    "types": ["node"],
     "allowImportingTsExtensions": true
   },
-  "include": ["*/index.ts"]
+  "include": ["*/index.ts", "../lib/**/*.ts"]
 }
