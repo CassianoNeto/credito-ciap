@@ -15,6 +15,8 @@ frontend e CI) está na tabela de "Concluído".
 | API | `auth-service` (argon2id, OIDC) | 6 ✅ | JWT HS256, JSON + form, OIDC discovery |
 | API | `companies-service` (CNPJ/regime/escopo) | 17 ✅ | Referência de Clean Architecture |
 | Worker | `processing-worker` (lock/estado/SSE) | 12 ✅ | Máquina de estados, `ExecutorEtapaVazio` |
+| API | `ingestion-service` (upload → MinIO → fila) | ✅ | Upload multipart + CLI de diretório |
+| API | `sped-service` (parser Bloco G → SQLite por CNPJ) | 57 ✅ | 5 camadas; cobertura 94%; `POST /api/v1/sped/arquivos/{id}/processar` + `GET /api/v1/sped/{cnpj}/bens` |
 | Frontend | Angular 18 (signals, SSE, lazy) | build/eslint ✅ | Login → dashboard navegável |
 | Infra | Compose (14 serviços, Redis, MinIO) | — | Validado o YAML |
 | CI | GitHub Actions (lint/types/teste/build) | — | matrix por serviço |
@@ -100,6 +102,9 @@ Cada spec tem seu próprio bloco "Critérios de aceite" — o resumo abaixo é o
 | Marco | Conteúdo | Quando |
 |---|---|---|
 | **M1 — Ingestão funcional** | Specs 01, 02, 03 | upload → fila → parsers gravam nos bancos por CNPJ |
+| ↳ *Spec 01 (ingestion)* | ✅ upload → MinIO → `JobIngestao` na fila | concluído |
+| ↳ *Spec 02 (sped)* | ✅ parser Bloco G → SQLite por CNPJ + API HTTP | concluído (57 testes, cobertura 94%) |
+| ↳ *Spec 03 (xml)* | ⏳ parser NF-e/NFS-e/CT-e | pendente |
 | **M2 — Cruzamento detecta** | Spec 04 | `DivergenciaImobilizado` aparece na resposta de `matching-service` |
 | **M3 — CIAP apurado** | Spec 05 | saldos e parcelas calculados, com regra do Presumido |
 | **M4 — Worker orquestra** | Spec 07 | `ExecutorEtapaVazio` substituído por chamadas HTTP aos serviços |
