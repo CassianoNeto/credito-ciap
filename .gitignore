@@ -56,3 +56,6 @@ Thumbs.db
 # Build / infra
 *.tgz
 infra/nginx/*.log
+
+# Aprendizado: o diario guarda o que o usuario digitou e fica so na maquina local
+aprendizado/diario/
