@@ -42,6 +42,18 @@ class Configuracoes(BaseSettings):
         description="Capacidade do cache LRU de engines SQLite abertos simultaneamente",
     )
 
+    minio_url: str = Field(
+        default="localhost:9000",
+        description="Endpoint do MinIO no formato host:porta",
+    )
+    minio_secure: bool = Field(default=False, description="Se True, usa HTTPS para o MinIO")
+    minio_access_key: str = Field(default="ciap")
+    minio_secret_key: str = Field(default="ciap-dev-secret")
+    minio_prefixo_bucket: str = Field(
+        default="ciap",
+        description="Prefixo do bucket por CNPJ (o bucket final e {prefixo}-{cnpj})",
+    )
+
     log_nivel: str = Field(default="INFO")
     log_formato_json: bool = Field(default=False)
 

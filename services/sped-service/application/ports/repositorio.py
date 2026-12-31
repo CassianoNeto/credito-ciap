@@ -78,6 +78,27 @@ class ArmazenamentoSped(Protocol):
         ...
 
 
+class BuscadorBytesArquivo(Protocol):
+    """Resolvedor dos bytes brutos de um arquivo armazenado por CNPJ + chave.
+
+    O sped-service recebe apenas o `storage_key` publicado pelo
+    `ingestion-service` no `JobIngestao`. Esta port baixa o conteudo do
+    object storage (MinIO no MVP) para que o caso de uso possa fazer o
+    parse linha-a-linha sem precisar conhecer o backend de armazenamento.
+
+    `cnpj` entra na assinatura porque o bucket e resolvido por CNPJ
+    (regra do Spec 01: bucket `ciap-{cnpj}`).
+    """
+
+    async def obter(self, cnpj: str, chave: str) -> bytes:
+        """Devolve os bytes brutos do arquivo.
+
+        Levanta `ErroDominio` (`ARQUIVO_NAO_ENCONTRADO`) quando o
+        objeto nao existe no storage.
+        """
+        ...
+
+
 class Relogio(Protocol):
     """Fonte de data/hora. Injetada para manter os testes deterministicos."""
 

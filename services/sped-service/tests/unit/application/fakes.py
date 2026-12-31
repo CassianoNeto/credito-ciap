@@ -135,4 +135,34 @@ class GeradorIdSequencial(GeradorId):
         return f"{self._prefixo}-{self._n:08d}"
 
 
-__all__ = ["GeradorIdSequencial", "RelogioFixo", "RepositorioRegistrosSpedFake"]
+class BuscadorBytesArquivoFake:
+    """Implementa o port `BuscadorBytesArquivo` em memoria.
+
+    Devolve os bytes cadastrados em `pre_cadastrar`. Levanta
+    `ArquivoSpedNaoEncontrado` quando a chave nao foi cadastrada.
+    """
+
+    def __init__(self) -> None:
+        self._dados: dict[tuple[str, str], bytes] = {}
+
+    def pre_cadastrar(self, cnpj: str, chave: str, conteudo: bytes) -> None:
+        """Cadastra um par (cnpj, chave) -> bytes."""
+        self._dados[(cnpj, chave)] = conteudo
+
+    async def obter(self, cnpj: str, chave: str) -> bytes:
+        """Devolve os bytes cadastrados ou levanta erro de dominio."""
+        # Import local para evitar ciclo: tests/ -> application/ -> ?
+        from domain.exceptions.sped import ArquivoSpedNaoEncontrado
+
+        conteudo = self._dados.get((cnpj, chave))
+        if conteudo is None:
+            raise ArquivoSpedNaoEncontrado(cnpj=cnpj, chave=chave)
+        return conteudo
+
+
+__all__ = [
+    "BuscadorBytesArquivoFake",
+    "GeradorIdSequencial",
+    "RelogioFixo",
+    "RepositorioRegistrosSpedFake",
+]

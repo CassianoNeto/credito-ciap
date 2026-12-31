@@ -87,3 +87,14 @@ class CompetenciaInvalida(ErroDominio):
     """Competencia fora do padrao AAAA-MM."""
 
     codigo = "COMPETENCIA_INVALIDA"
+
+
+class ArquivoSpedNaoEncontrado(ErroDominio):
+    """Arquivo SPED nao encontrado no storage (MinIO) para o par CNPJ + chave."""
+
+    codigo = "ARQUIVO_SPED_NAO_ENCONTRADO"
+
+    def __init__(self, *, cnpj: str, chave: str) -> None:
+        super().__init__(f"Arquivo SPED nao encontrado no storage (cnpj={cnpj}, chave={chave})")
+        self.cnpj = cnpj
+        self.chave = chave
