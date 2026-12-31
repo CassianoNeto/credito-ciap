@@ -17,6 +17,7 @@ frontend e CI) está na tabela de "Concluído".
 | Worker | `processing-worker` (lock/estado/SSE) | 12 ✅ | Máquina de estados, `ExecutorEtapaVazio` |
 | API | `ingestion-service` (upload → MinIO → fila) | ✅ | Upload multipart + CLI de diretório |
 | API | `sped-service` (parser Bloco G → SQLite por CNPJ) | 57 ✅ | 5 camadas; cobertura 94%; `POST /api/v1/sped/arquivos/{id}/processar` + `GET /api/v1/sped/{cnpj}/bens` |
+| API | `credit-service` (CIAP 1/48, estorno, limite do Presumido) | 40 ✅ | Cobertura 97%; `POST /api/v1/credito/{cnpj}/apurar` + saldo/parcelas/extrato |
 | Frontend | Angular 18 (signals, SSE, lazy) | build/eslint ✅ | Login → dashboard navegável |
 | Infra | Compose (14 serviços, Redis, MinIO) | — | Validado o YAML |
 | CI | GitHub Actions (lint/types/teste/build) | — | matrix por serviço |
@@ -107,6 +108,7 @@ Cada spec tem seu próprio bloco "Critérios de aceite" — o resumo abaixo é o
 | ↳ *Spec 03 (xml)* | ⏳ parser NF-e/NFS-e/CT-e | pendente |
 | **M2 — Cruzamento detecta** | Spec 04 | `DivergenciaImobilizado` aparece na resposta de `matching-service` |
 | **M3 — CIAP apurado** | Spec 05 | saldos e parcelas calculados, com regra do Presumido |
+| ↳ *Spec 05 (credit)* | ✅ rateio 1/48, estorno proporcional, limite do Presumido sinalizado | concluído (40 testes, cobertura 97%) — **catálogo de limites do Presumido ainda vazio**: apurar empresa do Presumido devolve `PARAMETRO_TRIBUTARIO_NAO_ENCONTRADO` até o limite vigente de cada UF ser cadastrado |
 | **M4 — Worker orquestra** | Spec 07 | `ExecutorEtapaVazio` substituído por chamadas HTTP aos serviços |
 | **M5 — Dashboard reativo** | Spec 06 | `analytics-service` consome Pub/Sub, expõe SSE, dashboard navega |
 

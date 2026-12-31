@@ -25,6 +25,7 @@ jobs:
           - companies-service
           - processing-worker
           - sped-service
+          - credit-service
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -123,6 +124,7 @@ jobs:
           - companies-service
           - processing-worker
           - sped-service
+          - credit-service
     steps:
       - name: Checkout
         uses: actions/checkout@v4
